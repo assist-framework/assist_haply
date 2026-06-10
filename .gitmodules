@@ -1,0 +1,6 @@
+[submodule "assist_haply/lib/libvh"]
+	path = assist_haply/lib/libvh
+	url = https://github.com/ithewei/libhv
+[submodule "assist_haply/lib/libhv"]
+	path = assist_haply/lib/libhv
+	url = https://github.com/ithewei/libhv

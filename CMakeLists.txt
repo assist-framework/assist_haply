@@ -1,0 +1,2 @@
+add_assist_plugin(assist_haply)
+add_assist_plugin(assist_haply_gl)
