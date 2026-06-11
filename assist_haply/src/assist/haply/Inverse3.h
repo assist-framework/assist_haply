@@ -40,7 +40,7 @@ private:
     WebSocketClient m_ws;
     nlohmann::json keepalive = {};
     std::string stylus_id;
-    Quat m_adjusted_orientation; // used with the calibrate button
+    inline static const Quat world_to_simu = {-0.707107, 0, 0, 0.707107};
 
     void on_open() {
         printf("[Inverse3] websocket has been opened\n");
@@ -67,10 +67,9 @@ private:
             m_ws.send(keepalive.dump());
             return;
         } else if(d_force.isConnected()) {
-            auto force = p_force_scale.getValue() * d_force.getValue();
-            auto ratio = force.norm() / p_max_force.getValue();
-            if(ratio > 1.0)
-                force /= ratio;
+            auto force = world_to_simu.inverseRotate(d_force.getValue());
+            get_real_force(force);
+
             keepalive["inverse3"][0]["commands"]["set_cursor_force"]["vector"] = {
                 {"x", force[0]},
                 {"y", force[1]},
@@ -82,12 +81,7 @@ private:
         if(state.find("wireless_verse_grip") == state.end()
         || state.find("inverse3") == state.end()) return;
 
-        auto & end_effector = d_end_effector.beginEdit();
-        auto & rot = end_effector.getOrientation();
-        auto & pos = end_effector.getCenter();
-
 // Orientation
-
         auto d = state["wireless_verse_grip"][0]["state"]["orientation"];
         Quat raw_rot;
         if(!d.empty()) {
@@ -99,30 +93,15 @@ private:
         auto front = raw_rot.rotate( Vec3d(0, 1, 0) );
         auto top = raw_rot.rotate( Vec3d(0, 0, 1) );
         auto right = raw_rot.rotate( Vec3d(1, 0, 0) );
-        rot.fromFrame(front, top, right);
-        rot.normalize();
-
-        // static const Quat haptic_to_world(-0.359073, 0.0886366, 0.225016, 0.901431); // magic numbers so up is up, right is right, and so on
-        static const Quat haptic_to_world(-0.707107, 0, 0, 0.707107);
-
-// Calibration
-        if(state["wireless_verse_grip"][0]["state"]["buttons"]["c"]) {
-            m_adjusted_orientation = rot.inverse();
-        }
-
-        rot = p_base_orientation.getValue() * m_adjusted_orientation * rot;
-        rot.normalize();
+        raw_rot.fromFrame(front, top, right);
 
 // Position
-        
         auto p = state["inverse3"][0]["state"]["cursor_position"];
         Vec3d raw_pos = {
             p["x"], p["y"], p["z"]
         };
 
-        raw_pos = m_adjusted_orientation.rotate(raw_pos);
-
-        pos = /*m_adjusted_orientation.rotate*/(p_scale.getValue() * (raw_pos)) + p_base_position.getValue();
+        set_end_effector(world_to_simu.rotate(raw_pos), world_to_simu * raw_rot);
 
         d_end_effector.endEdit();
         ev_step.notify_event();
