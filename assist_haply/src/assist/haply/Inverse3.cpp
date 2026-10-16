@@ -4,7 +4,7 @@
 namespace assist::haply {
 
 
-static int GeomagicSchedulerClass = core::ObjectFactory::RegisterObject()
+static int RegisteredObject = core::ObjectFactory::RegisterObject()
 .add<Inverse3>("Inverse3");
 
 }

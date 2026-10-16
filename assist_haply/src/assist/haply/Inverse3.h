@@ -36,6 +36,8 @@ public:
         m_ws.close();
     }
 
+    double get_world_scale() const override { return p_scale.getValue() * 20; }
+
 private:
     WebSocketClient m_ws;
     nlohmann::json keepalive = {};
@@ -101,9 +103,9 @@ private:
             p["x"], p["y"], p["z"]
         };
 
-        set_end_effector(world_to_simu.rotate(raw_pos), world_to_simu * raw_rot);
+        set_local_end_effector(world_to_simu.rotate(raw_pos), world_to_simu * raw_rot);
 
-        d_end_effector.endEdit();
+
         ev_step.notify_event();
     }
 
