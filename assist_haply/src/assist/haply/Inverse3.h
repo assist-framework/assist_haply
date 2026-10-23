@@ -106,7 +106,7 @@ private:
         set_local_end_effector(world_to_simu.rotate(raw_pos), world_to_simu * raw_rot);
 
 
-        ev_step.notify_event();
+        ev_step.notify_event(get_dt());
     }
 
     void on_close() {
