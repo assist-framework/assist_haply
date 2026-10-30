@@ -1,6 +1,7 @@
 #pragma once
 
 #include <assist/haptics/Haptic.h>
+#include <assist/haply/Inverse3Model.h>
 #include <nlohmann/json.hpp>
 #include <hv/WebSocketClient.h>
 #include <hv/requests.h>
@@ -37,6 +38,7 @@ public:
     }
 
     double get_world_scale() const override { return p_scale.getValue() * 20; }
+    
 
 private:
     WebSocketClient m_ws;
@@ -104,6 +106,11 @@ private:
         };
 
         set_local_end_effector(world_to_simu.rotate(raw_pos), world_to_simu * raw_rot);
+
+        auto a = state["inverse3"][0]["state"]["angular_position"];   // angles of the model (rad) from the raw ones (deg)
+        auto & joints = d_joints.beginEdit();
+        joints = Inverse3Model::thetas(a.value("a0", 0.0), a.value("a1", 0.0), a.value("a2", 0.0));
+        d_joints.endEdit();
 
 
         ev_step.notify_event(get_dt());
