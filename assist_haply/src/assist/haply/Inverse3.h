@@ -16,8 +16,12 @@ class Inverse3
 
 public:
         core::Params<double> p_max_force;
+        core::Params<bool> p_button1;
+        core::Params<bool> p_button2;
 
-    Inverse3() : p_max_force(_init(2.0, "max_force", "Max feedback force applied to the interface")) {
+    Inverse3() : p_max_force(_init(2.0, "max_force", "Max feedback force applied to the interface"))
+               , p_button1(_init(false, "button1", "Button 1 of the VerseGrip stylus (a). True when pressed"))
+               , p_button2(_init(false, "button2", "Button 2 of the VerseGrip stylus (b). True when pressed")) {
         reconn_setting_t reconn;
         reconn_setting_init(&reconn);
         reconn.min_delay    = 1000;
@@ -98,6 +102,12 @@ private:
         auto top = raw_rot.rotate( Vec3d(0, 0, 1) );
         auto right = raw_rot.rotate( Vec3d(1, 0, 0) );
         raw_rot.fromFrame(front, top, right);
+
+        auto buttons = state["wireless_verse_grip"][0]["state"]["buttons"];   // absent without a stylus
+        if (buttons.is_object()) {
+            p_button1.setValue(buttons.value("a", false));
+            p_button2.setValue(buttons.value("b", false));
+        }
 
 // Position
         auto p = state["inverse3"][0]["state"]["cursor_position"];
