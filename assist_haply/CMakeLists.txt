@@ -16,9 +16,9 @@ file(GLOB_RECURSE SOURCE_FILES
     "src/*.cpp"
 )
 
-find_package(assist_core hv nlohmann_json assist_haptics REQUIRED)
+find_package(assist_core hv nlohmann_json assist_haptics assist_robot REQUIRED)
 
 add_library(${PROJECT_NAME} SHARED ${SOURCE_FILES} ${HEADER_FILES})
-target_link_libraries(${PROJECT_NAME} assist_core hv nlohmann_json assist_haptics)
+target_link_libraries(${PROJECT_NAME} assist_core hv nlohmann_json assist_haptics assist_robot)
 
 assist_create_plugin(${PROJECT_NAME})

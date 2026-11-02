@@ -1,6 +1,7 @@
 #pragma once
 
 #include <assist/haptics/Haptic.h>
+#include <assist/robot/Robot.h>
 #include <nlohmann/json.hpp>
 #include <hv/WebSocketClient.h>
 #include <hv/requests.h>
@@ -9,14 +10,11 @@ namespace assist::haply {
 
 using namespace hv;
 
-class Inverse3 
-    : public virtual haptics::Haptic {
+class Inverse3 : public haptics::Haptic, public robot::Robot {
     friend class Inverse3Viewer;
 
 public:
-        core::Params<double> p_max_force;
-
-    Inverse3() : p_max_force(_init(2.0, "max_force", "Max feedback force applied to the interface")) {
+    Inverse3() {
         reconn_setting_t reconn;
         reconn_setting_init(&reconn);
         reconn.min_delay    = 1000;
@@ -49,12 +47,7 @@ private:
     }
 
     void on_message(std::string const& msg) {
-        while(m_pause_required.load()) {
-            m_pause_granted = true;
-            m_pause_granted.notify_all();
-            m_pause_required.wait(true);
-            m_pause_granted = false;
-        }
+        wait_if_paused();
 
         auto state = nlohmann::json::parse(msg);
         if (keepalive.is_null()) {
@@ -104,9 +97,6 @@ private:
         };
 
         set_local_end_effector(world_to_simu.rotate(raw_pos), world_to_simu * raw_rot);
-
-
-        ev_step.notify_event(get_dt());
     }
 
     void on_close() {
