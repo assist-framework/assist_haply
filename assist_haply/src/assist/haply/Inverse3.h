@@ -2,6 +2,7 @@
 
 #include <assist/haptics/Haptic.h>
 #include <assist/robot/Robot.h>
+#include <assist/haply/Inverse3Model.h>
 #include <nlohmann/json.hpp>
 #include <hv/WebSocketClient.h>
 #include <hv/requests.h>
@@ -35,8 +36,10 @@ public:
     }
 
     double get_world_scale() const override { return p_scale.getValue() * 20; }
+    const Inverse3Model & get_model() const override { return m_model; }
 
 private:
+    Inverse3Model m_model;
     WebSocketClient m_ws;
     nlohmann::json keepalive = {};
     std::string stylus_id;
