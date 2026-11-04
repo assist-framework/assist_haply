@@ -15,7 +15,11 @@ class Inverse3 : public haptics::Haptic, public robot::Robot {
     friend class Inverse3Viewer;
 
 public:
-    Inverse3() {
+    core::Params<bool> p_button1;
+    core::Params<bool> p_button2;
+
+    Inverse3() : p_button1(_init(false, "button1", "Button 1 of the VerseGrip stylus (a). True when pressed"))
+               , p_button2(_init(false, "button2", "Button 2 of the VerseGrip stylus (b). True when pressed")) {
         reconn_setting_t reconn;
         reconn_setting_init(&reconn);
         reconn.min_delay    = 1000;
@@ -93,6 +97,12 @@ private:
         auto right = raw_rot.rotate( Vec3d(1, 0, 0) );
         raw_rot.fromFrame(front, top, right);
 
+        auto buttons = state["wireless_verse_grip"][0]["state"]["buttons"];   // absent without a stylus
+        if (buttons.is_object()) {
+            p_button1.setValue(buttons.value("a", false));
+            p_button2.setValue(buttons.value("b", false));
+        }
+
 // Position
         auto p = state["inverse3"][0]["state"]["cursor_position"];
         Vec3d raw_pos = {
@@ -100,6 +110,11 @@ private:
         };
 
         set_local_end_effector(world_to_simu.rotate(raw_pos), world_to_simu * raw_rot);
+
+        auto a = state["inverse3"][0]["state"]["angular_position"];   // angles of the model (rad) from the raw ones (deg)
+        auto & joints = d_joints.beginEdit();
+        joints = Inverse3Model::thetas(a.value("a0", 0.0), a.value("a1", 0.0), a.value("a2", 0.0));
+        d_joints.endEdit();
     }
 
     void on_close() {
