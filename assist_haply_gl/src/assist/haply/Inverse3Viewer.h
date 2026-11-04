@@ -122,7 +122,7 @@ private:
     // frame of the device (mm) -> world: same chain as the block (tilt of the clamp, world_to_simu, base, scale)
     static Quat worldRotation(Inverse3 * device) {
         const double * f = Inverse3Model::FRAME;
-        return device->get_world_base_orientation() * Inverse3::world_to_simu * Quat(f[0], f[1], f[2], f[3]);
+        return device->get_world_base_orientation() * Quat(f[0], f[1], f[2], f[3]);
     }
     static Vec3d toWorld(Inverse3 * device, const Vec3d & p) {
         return device->get_world_base_position() + worldRotation(device).rotate(p * (device->get_world_scale() * 0.001));
