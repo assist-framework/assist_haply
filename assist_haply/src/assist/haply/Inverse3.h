@@ -14,6 +14,11 @@ using namespace hv;
 class Inverse3 : public haptics::Haptic, public robot::Robot {
     friend class Inverse3Viewer;
 
+    std::mutex m_sync_data;
+    Rigid m_buffered_end_effector;
+    std::vector<double> m_buffered_joints;
+    Vec3d m_buffered_forces;
+
 public:
     core::Params<bool> p_button1;
     core::Params<bool> p_button2;
@@ -39,23 +44,34 @@ public:
         m_ws.close();
     }
 
+    Quat get_world_base_orientation() const override { return {-0.707107, 0, 0, 0.707107}; }
     double get_world_scale() const override { return p_scale.getValue() * 20; }
     const Inverse3Model & get_model() const override { return m_model; }
+
+    void on_signal(core::RTEvent*) override {
+        std::scoped_lock<std::mutex> lock(m_sync_data);
+
+        auto & joints = d_joints.beginEdit();
+        std::swap(joints, m_buffered_joints);
+        d_joints.endEdit();
+
+        if(d_force.isConnected())
+            m_buffered_forces = d_force.getValue();
+
+        d_end_effector.setValue(m_buffered_end_effector);
+    }
 
 private:
     Inverse3Model m_model;
     WebSocketClient m_ws;
     nlohmann::json keepalive = {};
     std::string stylus_id;
-    inline static const Quat world_to_simu = {-0.707107, 0, 0, 0.707107};
 
     void on_open() {
         printf("[Inverse3] websocket has been opened\n");
     }
 
     void on_message(std::string const& msg) {
-        wait_if_paused();
-
         auto state = nlohmann::json::parse(msg);
         if (keepalive.is_null()) {
             auto device_id = state["inverse3"][0]["device_id"];
@@ -69,8 +85,9 @@ private:
             m_ws.send(keepalive.dump());
             return;
         } else if(d_force.isConnected()) {
-            auto force = world_to_simu.inverseRotate(d_force.getValue());
-            get_real_force(force);
+            std::scoped_lock<std::mutex> lock(m_sync_data);
+            Vec3d force = m_buffered_forces;
+            transform_force(force);
 
             keepalive["inverse3"][0]["commands"]["set_cursor_force"]["vector"] = {
                 {"x", force[0]},
@@ -85,17 +102,17 @@ private:
 
 // Orientation
         auto d = state["wireless_verse_grip"][0]["state"]["orientation"];
-        Quat raw_rot;
+        Quat rotation;
         if(!d.empty()) {
-            raw_rot = {
+            rotation = {
                 d["x"], d["y"], d["z"], d["w"]
             };
         }
 
-        auto front = raw_rot.rotate( Vec3d(0, 1, 0) );
-        auto top = raw_rot.rotate( Vec3d(0, 0, 1) );
-        auto right = raw_rot.rotate( Vec3d(1, 0, 0) );
-        raw_rot.fromFrame(front, top, right);
+        auto front = rotation.rotate( Vec3d(0, 1, 0) );
+        auto top = rotation.rotate( Vec3d(0, 0, 1) );
+        auto right = rotation.rotate( Vec3d(1, 0, 0) );
+        rotation.fromFrame(front, top, right);
 
         auto buttons = state["wireless_verse_grip"][0]["state"]["buttons"];   // absent without a stylus
         if (buttons.is_object()) {
@@ -109,17 +126,18 @@ private:
             p["x"], p["y"], p["z"]
         };
 
-        set_local_end_effector(world_to_simu.rotate(raw_pos), world_to_simu * raw_rot);
+        std::scoped_lock<std::mutex> lock(m_sync_data);
+        transform_end_effector(m_buffered_end_effector, raw_pos, rotation);
 
         auto a = state["inverse3"][0]["state"]["angular_position"];   // angles of the model (rad) from the raw ones (deg)
-        auto & joints = d_joints.beginEdit();
-        joints = Inverse3Model::thetas(a.value("a0", 0.0), a.value("a1", 0.0), a.value("a2", 0.0));
-        d_joints.endEdit();
+        m_buffered_joints = Inverse3Model::thetas(a.value("a0", 0.0), a.value("a1", 0.0), a.value("a2", 0.0));
     }
 
     void on_close() {
         printf("[Inverse3] websocket has been closed\n");
     }
+
+    
 };
 
 } // namespace assist::asyncneedle
