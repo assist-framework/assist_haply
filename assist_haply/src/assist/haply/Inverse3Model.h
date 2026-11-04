@@ -6,8 +6,10 @@
 #include <assist/robot/RobotModel.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <limits>
+#include <string>
 #include <vector>
 
 namespace assist::haply {
@@ -58,6 +60,47 @@ struct Inverse3Model : public robot::RobotModel {
     // not identified: no limit
     std::tuple<double,double> getJointLimit(int) const override {
         return std::make_tuple(-std::numeric_limits<double>::infinity(), std::numeric_limits<double>::infinity());
+    }
+
+    std::vector<std::string> ikMethods() const override { return {"analytic"}; }
+
+    // Closed form, position of the cursor only: 3 motors. q: the previous angles of the model, then the solution closest
+    // to them (the orientation of the stylus stays in q, it is measured). false: out of reach, q unchanged
+    bool inverseModel(const Rigid & target, robot::RobotJoints & q) const override {
+        std::array<double, 3> previous{};
+        if ((unsigned) q.size() >= 3) for (unsigned i = 0; i < 3; i++) previous[i] = q[i];
+
+        const Vec3d p = target.getCenter();
+        const double squared = p[0] * p[0] + p[1] * p[1] - C * C;
+        if (squared < 0) return false;
+
+        bool found = false;
+        double bestDistance = 0;
+        std::array<double, 3> best{};
+        const double height = p[2] - SHOULDER;
+        // the block can face the target or turn its back to it, with the arms on the other side
+        for (const double u : {std::sqrt(squared), -std::sqrt(squared)}) {
+            const double r = std::sqrt(u * u + height * height);
+            const double c = (L1 * L1 + r * r - L2 * L2) / (2 * L1 * r);
+            if (std::abs(c) > 1) continue;
+            const double phi = std::atan2(height, u), al = std::acos(c);
+            const double psi = std::atan2(p[1], p[0]) - std::atan2(-u, -C);
+            for (const double side : {1.0, -1.0}) {   // the two arms exchanged
+                std::array<double, 3> t{psi, phi + side * al, phi - side * al};
+                t[0] += 2 * M_PI * std::round((previous[0] - t[0]) / (2 * M_PI));
+                // the half angles of pose() need the two arms to turn together
+                const double turns = 2 * M_PI * std::round((previous[1] + previous[2] - t[1] - t[2]) / (4 * M_PI));
+                t[1] += turns;
+                t[2] += turns;
+                double distance = 0;
+                for (unsigned i = 0; i < 3; i++) distance += (t[i] - previous[i]) * (t[i] - previous[i]);
+                if (!found || distance < bestDistance) { found = true; bestDistance = distance; best = t; }
+            }
+        }
+        if (!found) return false;
+        if ((unsigned) q.size() < 3) q = robot::RobotJoints(Eigen::VectorXd::Zero(3));
+        for (unsigned i = 0; i < 3; i++) q[i] = best[i];
+        return true;
     }
 
     Rigid forward(const std::vector<double> & theta) const {
