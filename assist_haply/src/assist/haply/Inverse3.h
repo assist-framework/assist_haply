@@ -44,8 +44,8 @@ public:
         m_ws.close();
     }
 
-    Quat get_world_base_orientation() const override { return {-0.707107, 0, 0, 0.707107}; }
-    Quat get_world_tool_orientation() const override { return {0, 0.707107, 0, 0.707107}; }
+    Quat get_world_base_orientation() const override { return Quat{-0.707107, 0, 0, 0.707107} * p_base_orientation.getValue(); }
+    Quat get_world_tool_orientation() const override { return Quat{0, 0.707107, 0, 0.707107} * p_tool_orientation.getValue(); }
     double get_world_scale() const override { return p_scale.getValue() * 20; }
     const Inverse3Model & get_model() const override { return m_model; }
 
