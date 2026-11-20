@@ -9,6 +9,7 @@ include_directories(src/ lib/)
 # standard path), so the dependency check of Assist would disable hv and this plugin. It is the C++ runtime, always there.
 assist_append_global_property(ASSIST_IMPORTED_DEPENDENCIES stdc++)
 add_subdirectory(lib/libhv)
+assist_mark_target_external(hv hv_static)
 
 file(GLOB_RECURSE HEADER_FILES
     "src/*.h"
