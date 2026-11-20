@@ -73,65 +73,70 @@ private:
     }
 
     void on_message(std::string const& msg) {
-        auto state = nlohmann::json::parse(msg);
-        if (keepalive.is_null()) {
-            auto device_id = state["inverse3"][0]["device_id"];
-            keepalive = {{"inverse3", nlohmann::json::array({{
-                {"device_id", device_id},
-                {"commands", {
-                    {"set_cursor_force", {{"vector", {{"x", 0}, {"y", 0}, {"z", 0}}}}}
-                }}
-            }})}};
+        try {
+            auto state = nlohmann::json::parse(msg);
+            if (keepalive.is_null()) {
+                auto device_id = state["inverse3"][0]["device_id"];
+                keepalive = {{"inverse3", nlohmann::json::array({{
+                    {"device_id", device_id},
+                    {"commands", {
+                        {"set_cursor_force", {{"vector", {{"x", 0}, {"y", 0}, {"z", 0}}}}}
+                    }}
+                }})}};
 
+                m_ws.send(keepalive.dump());
+                return;
+            } else if(d_force.isConnected()) {
+                std::scoped_lock<std::mutex> lock(m_sync_data);
+                Vec3d force = m_buffered_forces;
+                transform_force(force);
+
+                keepalive["inverse3"][0]["commands"]["set_cursor_force"]["vector"] = {
+                    {"x", force[0]},
+                    {"y", force[1]},
+                    {"z", force[2]}
+                };
+            }
             m_ws.send(keepalive.dump());
-            return;
-        } else if(d_force.isConnected()) {
+
+            if(state.find("wireless_verse_grip") == state.end()
+            || state.find("inverse3") == state.end()) return;
+
+    // Orientation
+            auto d = state["wireless_verse_grip"][0]["state"]["orientation"];
+            Quat rotation;
+            if(!d.empty()) {
+                rotation = {
+                    d["x"], d["y"], d["z"], d["w"]
+                };
+            }
+
+            auto front = rotation.rotate( Vec3d(0, 1, 0) );
+            auto top = rotation.rotate( Vec3d(0, 0, 1) );
+            auto right = rotation.rotate( Vec3d(1, 0, 0) );
+            rotation.fromFrame(front, top, right);
+
+            auto buttons = state["wireless_verse_grip"][0]["state"]["buttons"];   // absent without a stylus
+            if (buttons.is_object()) {
+                p_button1.setValue(buttons.value("a", false));
+                p_button2.setValue(buttons.value("b", false));
+            }
+
+    // Position
+            auto p = state["inverse3"][0]["state"]["cursor_position"];
+            Vec3d raw_pos = {
+                p["x"], p["y"], p["z"]
+            };
+
             std::scoped_lock<std::mutex> lock(m_sync_data);
-            Vec3d force = m_buffered_forces;
-            transform_force(force);
+            transform_end_effector(m_buffered_end_effector, raw_pos, rotation);
 
-            keepalive["inverse3"][0]["commands"]["set_cursor_force"]["vector"] = {
-                {"x", force[0]},
-                {"y", force[1]},
-                {"z", force[2]}
-            };
+            auto a = state["inverse3"][0]["state"]["angular_position"];   // angles of the model (rad) from the raw ones (deg)
+        
+            m_buffered_joints = Inverse3Model::thetas(a.value("a0", 0.0), a.value("a1", 0.0), a.value("a2", 0.0));
+        } catch(nlohmann::json::exception const& e) {
+            std::cerr << "[Inverse3] Verify device connection :\n   " << e.what() << "\n";
         }
-        m_ws.send(keepalive.dump());
-
-        if(state.find("wireless_verse_grip") == state.end()
-        || state.find("inverse3") == state.end()) return;
-
-// Orientation
-        auto d = state["wireless_verse_grip"][0]["state"]["orientation"];
-        Quat rotation;
-        if(!d.empty()) {
-            rotation = {
-                d["x"], d["y"], d["z"], d["w"]
-            };
-        }
-
-        auto front = rotation.rotate( Vec3d(0, 1, 0) );
-        auto top = rotation.rotate( Vec3d(0, 0, 1) );
-        auto right = rotation.rotate( Vec3d(1, 0, 0) );
-        rotation.fromFrame(front, top, right);
-
-        auto buttons = state["wireless_verse_grip"][0]["state"]["buttons"];   // absent without a stylus
-        if (buttons.is_object()) {
-            p_button1.setValue(buttons.value("a", false));
-            p_button2.setValue(buttons.value("b", false));
-        }
-
-// Position
-        auto p = state["inverse3"][0]["state"]["cursor_position"];
-        Vec3d raw_pos = {
-            p["x"], p["y"], p["z"]
-        };
-
-        std::scoped_lock<std::mutex> lock(m_sync_data);
-        transform_end_effector(m_buffered_end_effector, raw_pos, rotation);
-
-        auto a = state["inverse3"][0]["state"]["angular_position"];   // angles of the model (rad) from the raw ones (deg)
-        m_buffered_joints = Inverse3Model::thetas(a.value("a0", 0.0), a.value("a1", 0.0), a.value("a2", 0.0));
     }
 
     void on_close() {
