@@ -3,7 +3,7 @@ project(assist_haply)
 
 set(CMAKE_CXX_STANDARD 20)
 
-include_directories(src/ lib/)
+include_directories(src/)
 
 add_assist_exlib(libhv)
 

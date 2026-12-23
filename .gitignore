@@ -1,0 +1,3 @@
+# Retired local dependency checkout. The shared wrapper lives in
+# assist/extlibs/libhv.
+/assist_haply/lib/libhv/
