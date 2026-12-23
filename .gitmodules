@@ -1,4 +1,0 @@
-[submodule "assist_haply/lib/libhv"]
-	path = assist_haply/lib/libhv
-	url = https://github.com/ithewei/libhv
-	update = none

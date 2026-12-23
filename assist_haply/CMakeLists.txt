@@ -5,11 +5,7 @@ set(CMAKE_CXX_STANDARD 20)
 
 include_directories(src/ lib/)
 
-# libhv links stdc++ by name: not found by find_library on every system (Ubuntu 26.04: only libstdc++.so.6 in the
-# standard path), so the dependency check of Assist would disable hv and this plugin. It is the C++ runtime, always there.
-assist_append_global_property(ASSIST_IMPORTED_DEPENDENCIES stdc++)
-add_subdirectory(lib/libhv)
-assist_mark_target_external(hv hv_static)
+add_assist_exlib(libhv)
 
 file(GLOB_RECURSE HEADER_FILES
     "src/*.h"
